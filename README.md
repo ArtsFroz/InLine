@@ -6,7 +6,7 @@ students get help from a verified fellow student (a *buddy*) who queues for them
 delivers their order inside campus (**Titip Beli & Antar**). It covers the BINUS campus areas Anggrek, Syahdan,
 Kijang and Binus Square.
 
-Built as a student venture (Venture course, BINUS University). Live at <https://inlineventure.netlify.app>.
+Built as a student project (Venture course, BINUS University). Live at <https://inlineventure.netlify.app>.
 The app is an installable mobile web app (PWA).
 
 ## Features
