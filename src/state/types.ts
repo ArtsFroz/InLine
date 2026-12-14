@@ -55,6 +55,18 @@ export interface Buddy {
 }
 
 export type OrderType = 'joki' | 'titip'
+
+/** Who wrote a chat message: the student who ordered, or the buddy doing the order. */
+export type ChatSender = 'pemesan' | 'buddy'
+
+export interface ChatMessage {
+  id: string
+  from: ChatSender
+  text: string
+  at: number // epoch ms
+  /** Sent by the system on a status change (buddy's "udah sampai" etc.), not typed. */
+  auto?: boolean
+}
 export type OrderStatus = 'menunggu_bayar' | 'aktif' | 'selesai' | 'dibatalkan'
 export type EscrowStatus = 'ditahan' | 'diteruskan' | 'dikembalikan'
 
@@ -86,6 +98,10 @@ export interface Order {
   buddyId: string
   escrow: EscrowStatus
   review?: { stars: number; tags: string[]; comment: string }
+  /** Pemesan ↔ buddy chat while the order runs (simulated buddy replies in the demo). */
+  chat?: ChatMessage[]
+  /** How many chat messages the user has seen (for the unread badge). */
+  chatSeen?: number
 }
 
 export interface ActiveQueue {
@@ -110,6 +126,8 @@ export interface BuddyRequest {
   earn: number // Rp6.000 titip / Rp4.000 joki
   etaMin: number
   status: BuddyRequestStatus
+  /** Mode Buddy: chat with the (simulated) student who ordered. */
+  chat?: ChatMessage[]
 }
 
 export interface BuddyModeState {

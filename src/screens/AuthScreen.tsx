@@ -229,6 +229,14 @@ export function AuthScreen() {
               </button>
             )}
           </form>
+
+          <div className="my-5 flex items-center gap-3 text-[12px] text-muted" aria-hidden>
+            <span className="h-px flex-1 bg-line" /> untuk presentasi <span className="h-px flex-1 bg-line" />
+          </div>
+          <Button variant="outline" fullWidth disabled={busy} onClick={auth.signInDemo}>
+            Masuk dengan akun demo
+          </Button>
+          <p className="mt-2 text-center text-[12px] text-muted">Tanpa daftar. Data demo hanya tersimpan di perangkat ini.</p>
         </>
       )}
     </Screen>

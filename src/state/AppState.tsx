@@ -4,6 +4,16 @@ import { DEFAULT_MEETING_POINT, defaultSpot } from '../data/campus'
 import { COMMUNITY_ID_PREFIX, allPlaces, getPlace, subscribePlaces } from '../data/places'
 import { BUDDY_EARN_JOKI, BUDDY_EARN_TITIP, DEMO_STEP_MS, MAX_ORDERS_PER_BUDDY, buildFees } from '../data/pricing'
 import { lastAutoStep, lastStep } from '../lib/orderSteps'
+import {
+  CHAT_REPLY_MS,
+  MAX_CHAT_CHARS,
+  appendChat,
+  buddyReply,
+  buddyStepMessage,
+  chatMessage,
+  customerGreeting,
+  customerReply,
+} from '../lib/orderChat'
 import type {
   ActiveQueue,
   AppState,
@@ -11,6 +21,7 @@ import type {
   BuddyRequest,
   Campus,
   Category,
+  ChatMessage,
   Order,
   OrderLine,
   OrderType,
@@ -208,15 +219,18 @@ type Action =
   | { type: 'toggleSaved'; placeId: string }
   | { type: 'setQueue'; queue: ActiveQueue | null }
   | { type: 'addOrder'; order: Order }
-  | { type: 'payOrder'; orderId: string; queue?: ActiveQueue }
+  | { type: 'payOrder'; orderId: string; queue?: ActiveQueue; at: number }
   | { type: 'cancelQueue' }
   | { type: 'clearOpenOrders' }
-  | { type: 'advanceOrder'; orderId: string }
-  | { type: 'autoAdvance' }
+  | { type: 'advanceOrder'; orderId: string; at: number }
+  | { type: 'autoAdvance'; at: number }
+  | { type: 'orderChat'; orderId: string; message: ChatMessage }
+  | { type: 'orderChatSeen'; orderId: string }
+  | { type: 'requestChat'; id: string; message: ChatMessage }
   | { type: 'completeOrder'; orderId: string }
   | { type: 'reviewOrder'; orderId: string; review: NonNullable<Order['review']> }
   | { type: 'setBuddyOnline'; online: boolean }
-  | { type: 'acceptRequest'; id: string }
+  | { type: 'acceptRequest'; id: string; at: number }
   | { type: 'declineRequest'; id: string }
   | { type: 'completeRequest'; id: string }
   | { type: 'addRequest'; request: BuddyRequest }
@@ -226,6 +240,15 @@ type Action =
 function updateOrder(state: AppState, orderId: string, update: (order: Order) => Order): AppState {
   if (!state.orders.some((order) => order.id === orderId)) return state
   return { ...state, orders: state.orders.map((order) => (order.id === orderId ? update(order) : order)) }
+}
+
+/** Moves an order one step and adds the buddy's status message for the new step to its chat. */
+function stepForward(order: Order, at: number): Order {
+  const step = order.step + 1
+  const text = buddyStepMessage(order, step)
+  if (!text) return { ...order, step }
+  const message: ChatMessage = { id: `${order.id}-s${step}`, from: 'buddy', text, at, auto: true }
+  return { ...order, step, chat: appendChat(order.chat, message) }
 }
 
 function canAutoAdvance(order: Order): boolean {
@@ -259,14 +282,15 @@ function reducer(state: AppState, action: Action): AppState {
       const queueHere = queue && queue.placeId === target.placeId ? queue : null
       const paid = updateOrder(state, target.id, (order) => {
         const buddyFull = getBuddyLoad(state.orders, order.buddyId, order.id) >= MAX_ORDERS_PER_BUDDY
-        return {
+        const paidOrder: Order = {
           ...order,
           status: 'aktif',
           escrow: 'ditahan',
-          step: 1,
+          step: 0,
           buddyId: buddyFull ? pickBuddyId(state.orders, order.id) : order.buddyId,
           ...(order.type === 'joki' && queueHere ? { queueNumber: queueHere.number } : {}),
         }
+        return stepForward(paidOrder, action.at) // step 1: buddy found, says hello
       })
       return target.type === 'joki' && action.queue ? { ...paid, activeQueue: action.queue } : paid
     }
@@ -285,13 +309,13 @@ function reducer(state: AppState, action: Action): AppState {
       return { ...state, orders: state.orders.map((order) => (isOpenOrder(order) ? cancelled(order) : order)) }
     case 'advanceOrder':
       return updateOrder(state, action.orderId, (order) =>
-        canAutoAdvance(order) ? { ...order, step: order.step + 1 } : order,
+        canAutoAdvance(order) ? stepForward(order, action.at) : order,
       )
     case 'autoAdvance':
       if (!state.orders.some(canAutoAdvance)) return state
       return {
         ...state,
-        orders: state.orders.map((order) => (canAutoAdvance(order) ? { ...order, step: order.step + 1 } : order)),
+        orders: state.orders.map((order) => (canAutoAdvance(order) ? stepForward(order, action.at) : order)),
       }
     case 'completeOrder': {
       const order = state.orders.find((o) => o.id === action.orderId)
@@ -300,6 +324,25 @@ function reducer(state: AppState, action: Action): AppState {
       const clearsQueue = order.type === 'joki' && state.activeQueue?.placeId === order.placeId
       return clearsQueue ? { ...next, activeQueue: null } : next
     }
+    case 'orderChat':
+      return updateOrder(state, action.orderId, (order) => {
+        const chat = appendChat(order.chat, action.message)
+        // The user's own messages count as seen.
+        return action.message.from === 'pemesan' ? { ...order, chat, chatSeen: chat.length } : { ...order, chat }
+      })
+    case 'orderChatSeen':
+      return updateOrder(state, action.orderId, (order) =>
+        (order.chat?.length ?? 0) === (order.chatSeen ?? 0) ? order : { ...order, chatSeen: order.chat?.length ?? 0 },
+      )
+    case 'requestChat':
+      if (!state.buddy.requests.some((r) => r.id === action.id)) return state
+      return {
+        ...state,
+        buddy: {
+          ...state.buddy,
+          requests: state.buddy.requests.map((r) => (r.id === action.id ? { ...r, chat: appendChat(r.chat, action.message) } : r)),
+        },
+      }
     case 'reviewOrder':
       return updateOrder(state, action.orderId, (order) => ({ ...order, review: { ...action.review, tags: [...action.review.tags] } }))
     case 'setBuddyOnline':
@@ -311,7 +354,15 @@ function reducer(state: AppState, action: Action): AppState {
         ...state,
         buddy: {
           ...state.buddy,
-          requests: state.buddy.requests.map((r) => (r.id === action.id ? { ...r, status: 'diterima' } : r)),
+          requests: state.buddy.requests.map((r) =>
+            r.id === action.id
+              ? {
+                  ...r,
+                  status: 'diterima',
+                  chat: appendChat(r.chat, { id: `${r.id}-hi`, from: 'pemesan', text: customerGreeting(r), at: action.at }),
+                }
+              : r,
+          ),
         },
       }
     }
@@ -389,6 +440,12 @@ export interface AppActions {
   /** Cancels every 'aktif'/'menunggu_bayar' order (escrow refunded, buddy load released). */
   clearOpenOrders(): void
   advanceOrder(orderId: string): void
+  /** Pemesan writes to the buddy; the buddy's (simulated) reply follows after CHAT_REPLY_MS. */
+  sendOrderChat(orderId: string, text: string): void
+  /** Marks every message in the order's chat as read. */
+  markOrderChatSeen(orderId: string): void
+  /** Mode Buddy: the buddy writes to the pemesan; a simulated reply follows. */
+  sendRequestChat(requestId: string, text: string): void
   completeOrder(orderId: string): void
   reviewOrder(orderId: string, review: NonNullable<Order['review']>): void
   setBuddyOnline(online: boolean): void
@@ -452,15 +509,40 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
         const order = s.orders.find((o) => o.id === orderId)
         const place = order ? getPlace(order.placeId) : undefined
         const needsQueue = order?.type === 'joki' && place !== undefined && s.activeQueue?.placeId !== order.placeId
-        send(needsQueue && place ? { type: 'payOrder', orderId, queue: buildQueue(place, new Date()) } : { type: 'payOrder', orderId })
+        const at = Date.now()
+        send(needsQueue && place ? { type: 'payOrder', orderId, queue: buildQueue(place, new Date()), at } : { type: 'payOrder', orderId, at })
       },
-      advanceOrder: (orderId) => send({ type: 'advanceOrder', orderId }),
+      advanceOrder: (orderId) => send({ type: 'advanceOrder', orderId, at: Date.now() }),
+      sendOrderChat: (orderId, raw) => {
+        const text = raw.trim().slice(0, MAX_CHAT_CHARS)
+        const order = stateRef.current.orders.find((o) => o.id === orderId)
+        if (!text || order?.status !== 'aktif') return
+        send({ type: 'orderChat', orderId, message: chatMessage('pemesan', text, Date.now()) })
+        window.setTimeout(() => {
+          // Answer from the order as it is by then (the step may have moved on).
+          const current = stateRef.current.orders.find((o) => o.id === orderId)
+          if (current?.status !== 'aktif') return
+          send({ type: 'orderChat', orderId, message: chatMessage('buddy', buddyReply(current, text), Date.now()) })
+        }, CHAT_REPLY_MS)
+      },
+      markOrderChatSeen: (orderId) => send({ type: 'orderChatSeen', orderId }),
+      sendRequestChat: (requestId, raw) => {
+        const text = raw.trim().slice(0, MAX_CHAT_CHARS)
+        const request = stateRef.current.buddy.requests.find((r) => r.id === requestId)
+        if (!text || request?.status !== 'diterima') return
+        send({ type: 'requestChat', id: requestId, message: chatMessage('buddy', text, Date.now()) })
+        window.setTimeout(() => {
+          const current = stateRef.current.buddy.requests.find((r) => r.id === requestId)
+          if (current?.status !== 'diterima') return
+          send({ type: 'requestChat', id: requestId, message: chatMessage('pemesan', customerReply(current, text), Date.now()) })
+        }, CHAT_REPLY_MS)
+      },
       completeOrder: (orderId) => send({ type: 'completeOrder', orderId }),
       reviewOrder: (orderId, review) => send({ type: 'reviewOrder', orderId, review }),
       setBuddyOnline: (online) => send({ type: 'setBuddyOnline', online }),
       acceptRequest: (id) => {
         const before = stateRef.current
-        send({ type: 'acceptRequest', id })
+        send({ type: 'acceptRequest', id, at: Date.now() })
         return stateRef.current !== before
       },
       declineRequest: (id) => send({ type: 'declineRequest', id }),
@@ -476,11 +558,18 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
         const last = lastStep(draft)
         const target = Math.min(Math.max(Math.round(step), 1), last)
         const done = target >= last
+        // Replay the buddy's status messages up to the seeded step, so the chat has history.
+        let walked: Order = { ...draft, status: 'aktif', step: 0 }
+        const now = Date.now()
+        while (walked.step < Math.min(target, lastAutoStep(draft))) {
+          walked = stepForward(walked, now - (target - walked.step) * 60_000)
+        }
         const order: Order = {
-          ...draft,
+          ...walked,
           status: done ? 'selesai' : 'aktif',
           step: target,
           escrow: done ? 'diteruskan' : 'ditahan',
+          chatSeen: walked.chat?.length ?? 0,
         }
         send({ type: 'addOrder', order })
         return order
@@ -500,7 +589,7 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
     : ''
   useEffect(() => {
     if (!advanceKey) return undefined
-    const timer = window.setTimeout(() => send({ type: 'autoAdvance' }), DEMO_STEP_MS)
+    const timer = window.setTimeout(() => send({ type: 'autoAdvance', at: Date.now() }), DEMO_STEP_MS)
     return () => window.clearTimeout(timer)
   }, [advanceKey, send])
 

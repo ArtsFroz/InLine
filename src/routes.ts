@@ -9,10 +9,12 @@ export const ROUTES = {
   titip: (placeId: string) => `/titip/${placeId}`,
   pay: (orderId: string) => `/bayar/${orderId}`, // fake QRIS
   track: (orderId: string) => `/lacak/${orderId}`, // 7 (titip) or 7a (joki), by order type
+  orderChat: (orderId: string) => `/lacak/${orderId}/chat`, // pemesan ↔ buddy chat
   done: (orderId: string) => `/selesai/${orderId}`,
   saved: '/disimpan',
   profile: '/profil',
   buddy: '/buddy', // Mode Buddy: only for verified buddies
+  buddyChat: (requestId: string) => `/buddy/chat/${requestId}`, // buddy ↔ pemesan chat
   buddyApply: '/buddy/daftar', // Jadi Buddy: NIM + KTM + selfie, then review status
   admin: '/admin', // Review buddy applications and place suggestions (admins only)
   suggest: '/usulkan', // Usulkan tempat: students add a missing place

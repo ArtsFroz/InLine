@@ -43,6 +43,23 @@ function isFeeLine(v: unknown): boolean {
   return isRecord(v) && isString(v.label) && isNumber(v.amount)
 }
 
+const isChatSender = oneOf(['pemesan', 'buddy'] as const)
+
+function isChatMessage(v: unknown): boolean {
+  return (
+    isRecord(v) &&
+    isString(v.id) &&
+    isChatSender(v.from) &&
+    isString(v.text) &&
+    isNumber(v.at) &&
+    (v.auto === undefined || isBool(v.auto))
+  )
+}
+
+function isChat(v: unknown): boolean {
+  return v === undefined || (Array.isArray(v) && v.every(isChatMessage))
+}
+
 function isOrder(v: unknown): v is Order {
   if (!isRecord(v)) return false
   const deliverOk =
@@ -71,7 +88,9 @@ function isOrder(v: unknown): v is Order {
     isNumber(v.step) &&
     isString(v.buddyId) &&
     isEscrow(v.escrow) &&
-    reviewOk
+    reviewOk &&
+    isChat(v.chat) &&
+    (v.chatSeen === undefined || isNumber(v.chatSeen))
   )
 }
 
@@ -85,7 +104,8 @@ function isRequest(v: unknown): v is BuddyRequest {
     isString(v.detail) &&
     isNumber(v.earn) &&
     isNumber(v.etaMin) &&
-    isRequestStatus(v.status)
+    isRequestStatus(v.status) &&
+    isChat(v.chat)
   )
 }
 

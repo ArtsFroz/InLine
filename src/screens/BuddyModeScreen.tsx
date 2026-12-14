@@ -1,9 +1,10 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { CheckCircle2, Clock, Moon, Wallet } from 'lucide-react'
+import { CheckCircle2, Clock, MessageSquare, Moon, Wallet } from 'lucide-react'
 import { Button, Card, Header, Screen, Tag, Toggle, showToast } from '../components'
 import { MAX_ORDERS_PER_BUDDY } from '../data/pricing'
 import { formatRupiah } from '../lib/format'
+import { customerName } from '../lib/orderChat'
 import { cx } from '../lib/cx'
 import { ROUTES } from '../routes'
 import { useAppState } from '../state/AppState'
@@ -159,7 +160,8 @@ function OfflineState({ onActivate }: { onActivate: () => void }) {
   )
 }
 
-function ActiveRequest({ request, onComplete }: { request: BuddyRequest; onComplete: () => void }) {
+function ActiveRequest({ request, onComplete, onChat }: { request: BuddyRequest; onComplete: () => void; onChat: () => void }) {
+  const lastMessage = request.chat?.[request.chat.length - 1]
   return (
     <Card tone="dark" padding="md" as="li" className="ring-1 ring-accent/25">
       <div className="flex items-center justify-between gap-3">
@@ -170,16 +172,19 @@ function ActiveRequest({ request, onComplete }: { request: BuddyRequest; onCompl
       </div>
       <p className="mt-2.5 text-[15px] leading-snug font-bold text-white">{request.title}</p>
       {request.detail && <p className="mt-1 text-[12.5px] text-buddy-muted">{request.detail}</p>}
-      <Button
-        variant="accent"
-        size="sm"
-        fullWidth
-        className="mt-3"
-        icon={<CheckCircle2 size={18} />}
-        onClick={onComplete}
-      >
-        Tandai selesai
-      </Button>
+      {lastMessage && (
+        <p className="mt-2 truncate rounded-[10px] bg-white/5 px-2.5 py-1.5 text-[12.5px] text-buddy-text">
+          <span className="font-semibold">{lastMessage.from === 'buddy' ? 'Kamu' : customerName(request)}:</span> {lastMessage.text}
+        </p>
+      )}
+      <div className="mt-3 grid grid-cols-2 gap-2.5">
+        <Button variant="dark" size="sm" icon={<MessageSquare size={18} />} onClick={onChat}>
+          Chat pemesan
+        </Button>
+        <Button variant="accent" size="sm" icon={<CheckCircle2 size={18} />} onClick={onComplete}>
+          Tandai selesai
+        </Button>
+      </div>
     </Card>
   )
 }
@@ -285,7 +290,12 @@ export function BuddyModeScreen() {
           </SectionLabel>
           <ul className="space-y-3">
             {accepted.map((request) => (
-              <ActiveRequest key={request.id} request={request} onComplete={() => complete(request)} />
+              <ActiveRequest
+                key={request.id}
+                request={request}
+                onComplete={() => complete(request)}
+                onChat={() => navigate(ROUTES.buddyChat(request.id))}
+              />
             ))}
           </ul>
           <p className="mt-2.5 text-[12px] leading-snug text-buddy-muted">

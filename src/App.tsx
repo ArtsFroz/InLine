@@ -14,6 +14,8 @@ import { JokiScreen } from './screens/JokiScreen'
 import { TitipScreen } from './screens/TitipScreen'
 import { PaymentScreen } from './screens/PaymentScreen'
 import { TrackScreen } from './screens/TrackScreen'
+import { OrderChatScreen } from './screens/OrderChatScreen'
+import { BuddyChatScreen } from './screens/BuddyChatScreen'
 import { OrderDoneScreen } from './screens/OrderDoneScreen'
 import { SavedScreen } from './screens/SavedScreen'
 import { ProfileScreen } from './screens/ProfileScreen'
@@ -68,11 +70,13 @@ function AppRoutes() {
       <Route path="/titip/:placeId" element={<TitipScreen />} />
       <Route path="/bayar/:orderId" element={<PaymentScreen />} />
       <Route path="/lacak/:orderId" element={<TrackScreen />} />
+      <Route path="/lacak/:orderId/chat" element={<OrderChatScreen />} />
       <Route path="/selesai/:orderId" element={<OrderDoneScreen />} />
       <Route path="/disimpan" element={<SavedScreen />} />
       <Route path="/profil" element={<ProfileScreen />} />
       <Route path="/buddy" element={<BuddyGate />} />
       <Route path="/buddy/daftar" element={<BuddyApplyScreen />} />
+      <Route path="/buddy/chat/:requestId" element={<BuddyChatScreen />} />
       <Route path="/admin" element={<AdminReviewScreen />} />
       <Route path="/usulkan" element={<SuggestPlaceScreen />} />
       <Route path="*" element={<Navigate to="/" replace />} />

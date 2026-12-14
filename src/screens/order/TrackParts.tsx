@@ -1,5 +1,5 @@
 import { MessageSquare, ShieldCheck } from 'lucide-react'
-import { Avatar, BottomSheet, Button, Card, IconButton, showToast } from '../../components'
+import { Avatar, BottomSheet, Button, Card, IconButton } from '../../components'
 import type { Buddy, Order } from '../../state/types'
 import type { TrackingHeadline } from '../../lib/orderSteps'
 import { formatRupiah } from '../../lib/format'
@@ -20,20 +20,46 @@ export function HeadlineCard({ headline }: { headline: TrackingHeadline }) {
   )
 }
 
-/** Assigned buddy: avatar, name, NIM-verified + rating, chat (demo toast). */
-export function BuddyCard({ buddy }: { buddy: Buddy }) {
+interface BuddyCardProps {
+  buddy: Buddy
+  /** Opens the pemesan ↔ buddy chat. */
+  onChat: () => void
+  /** Buddy messages the user has not read yet (badge on the chat button). */
+  unread?: number
+  /** Last chat message, shown under the name. */
+  preview?: string
+}
+
+/** Assigned buddy: avatar, name, NIM-verified + rating, chat button with unread badge. */
+export function BuddyCard({ buddy, onChat, unread = 0, preview }: BuddyCardProps) {
   return (
     <Card padding="none" className="flex items-center gap-3 p-3.5">
       <Avatar name={buddy.name} size={48} />
       <div className="min-w-0 flex-1">
         <p className="truncate text-[15.5px] leading-[19px] font-bold text-ink">{buddy.name}</p>
         <p className="mt-0.5 text-[12.5px] leading-[15px] text-muted">Terverifikasi NIM · ★ {buddy.rating.toFixed(1)}</p>
+        {preview && (
+          <p className={`mt-1 truncate text-[12.5px] leading-[15px] ${unread > 0 ? 'font-semibold text-ink' : 'text-muted'}`}>
+            {preview}
+          </p>
+        )}
       </div>
-      <IconButton
-        icon={<MessageSquare size={20} strokeWidth={2} aria-hidden />}
-        label={`Chat dengan ${buddy.name}`}
-        onClick={() => showToast('Chat dengan buddy (demo)')}
-      />
+      <span className="relative shrink-0">
+        <IconButton
+          icon={<MessageSquare size={20} strokeWidth={2} aria-hidden />}
+          label={unread > 0 ? `Chat dengan ${buddy.name}, ${unread} pesan baru` : `Chat dengan ${buddy.name}`}
+          onClick={onChat}
+        />
+        {unread > 0 && (
+          <span
+            key={unread}
+            aria-hidden
+            className="animate-pop absolute -top-1 -right-1 flex min-w-5 items-center justify-center rounded-full bg-danger px-1 text-[11px] leading-5 font-bold text-white"
+          >
+            {unread}
+          </span>
+        )}
+      </span>
     </Card>
   )
 }

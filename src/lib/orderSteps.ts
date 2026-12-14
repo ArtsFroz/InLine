@@ -1,13 +1,6 @@
 // Tracking steps + the "Estimasi" headline for 7 · Lacak (titip) and 7a · Lacak (joki).
+import { getPlace } from '../data/places'
 import type { Order, Place } from '../state/types'
-
-const JOKI_STEPS: readonly string[] = [
-  'Pesanan dibuat',
-  'Buddy ditemukan',
-  'Buddy sedang mengantre',
-  'Giliranmu! Datang ke kasir',
-  'Selesai',
-]
 
 function lowerFirst(text: string): string {
   return text.charAt(0).toLowerCase() + text.slice(1)
@@ -18,13 +11,34 @@ export function deliveryLabel(order: Order): string {
   return order.deliverTo ? `${order.deliverTo.campus} ${lowerFirst(order.deliverTo.detail)}` : 'lokasimu'
 }
 
+function placeLabel(order: Order): string {
+  return getPlace(order.placeId)?.name ?? 'tempat tujuan'
+}
+
+/**
+ * Step indexes (same for both order types):
+ * 0 dibuat · 1 buddy ditemukan · 2 buddy OTW ke tempat · 3 buddy di tempat (antre) · 4 antar / giliranmu · 5 selesai
+ */
+export const STEP = { created: 0, found: 1, toPlace: 2, atPlace: 3, handover: 4 } as const
+
 export function getTrackingSteps(order: Order): string[] {
-  if (order.type === 'joki') return [...JOKI_STEPS]
+  const place = placeLabel(order)
+  if (order.type === 'joki') {
+    return [
+      'Pesanan dibuat',
+      'Buddy ditemukan',
+      `Buddy OTW ke ${place}`,
+      'Buddy sudah di lokasi & sedang mengantre',
+      'Giliranmu! Datang ke kasir',
+      'Selesai',
+    ]
+  }
   return [
     'Pesanan dibuat',
     'Buddy ditemukan',
-    'Buddy sedang antre & membeli',
-    `Diantar ke ${deliveryLabel(order)}`,
+    `Buddy OTW ke ${place}`,
+    `Buddy sudah di ${place}, antre & membeli`,
+    `Buddy OTW nganter ke ${deliveryLabel(order)}`,
     'Pesanan diterima',
   ]
 }
@@ -61,26 +75,30 @@ export function getTrackingHeadline(order: Order, place?: Place): TrackingHeadli
   if (order.type === 'joki') {
     const meet = order.meetingPoint ?? 'titik temu'
     switch (step) {
-      case 0:
-      case 1:
-        return headline('Giliran ±15 menit', `Buddy terverifikasi NIM sudah ditemukan dan menuju antrean di ${placeName}.`)
-      case 2:
-        return headline('Giliran ±12 menit', 'Buddy mengantre untukmu. Kami kabari saat giliranmu tinggal 2 orang.')
-      case 3:
-        return headline('Giliranmu sekarang!', `Datang ke kasir ${placeName} — buddy menunggumu (titik temu: ${meet}).`)
+      case STEP.created:
+      case STEP.found:
+        return headline('Giliran ±18 menit', `Buddy terverifikasi NIM sudah ditemukan dan bersiap ke ${placeName}.`)
+      case STEP.toPlace:
+        return headline('Giliran ±15 menit', `Buddy sedang OTW ke ${placeName} untuk mengantre buatmu.`)
+      case STEP.atPlace:
+        return headline('Giliran ±10 menit', 'Buddy sudah di lokasi dan mengantre. Kami kabari saat giliranmu tinggal 2 orang.')
+      case STEP.handover:
+        return headline('Giliranmu sekarang!', `Datang ke kasir ${placeName}, buddy menunggumu (titik temu: ${meet}).`)
       default:
         return headline('Selesai', 'Giliranmu sudah dipakai. Dana diteruskan ke buddy.')
     }
   }
 
   switch (step) {
-    case 0:
-    case 1:
-      return headline('±20 menit', `Buddy terverifikasi NIM sudah ditemukan dan menuju ${placeName}.`)
-    case 2:
-      return headline('±15 menit', `Buddy sedang antre di ${placeName} untuk membelikan pesananmu.`)
-    case 3:
-      return headline('±5 menit', `Pesananmu sedang diantar ke ${deliveryLabel(order)}.`)
+    case STEP.created:
+    case STEP.found:
+      return headline('±25 menit', `Buddy terverifikasi NIM sudah ditemukan dan bersiap ke ${placeName}.`)
+    case STEP.toPlace:
+      return headline('±20 menit', `Buddy sedang OTW ke ${placeName}.`)
+    case STEP.atPlace:
+      return headline('±12 menit', `Buddy sudah di ${placeName}, lagi antre dan membelikan pesananmu.`)
+    case STEP.handover:
+      return headline('±5 menit', `Buddy OTW nganter pesananmu ke ${deliveryLabel(order)}.`)
     default:
       return headline('Pesanan diterima', 'Terima kasih! Dana sudah diteruskan ke buddy.')
   }

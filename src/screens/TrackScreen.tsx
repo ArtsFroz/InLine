@@ -9,6 +9,11 @@ import { ORDER_TYPE_LABEL, orderCode } from './order/orderText'
 import { BuddyCard, ConfirmReleaseSheet, EscrowLine, HeadlineCard } from './order/TrackParts'
 import { NotFoundScreen } from './parts/ui'
 
+/** Buddy messages after the last one the user has seen. */
+function unreadCount(order: Order): number {
+  return (order.chat ?? []).slice(order.chatSeen ?? 0).filter((m) => m.from === 'buddy').length
+}
+
 /** 7 · Lacak (titip) / 7a · Lacak (joki). Steps auto-advance via the global demo timer. */
 export function TrackScreen() {
   const { orderId } = useParams()
@@ -74,7 +79,12 @@ function TrackView({ order }: { order: Order }) {
 
       {buddy && (
         <div className="mt-3.5">
-          <BuddyCard buddy={buddy} />
+          <BuddyCard
+            buddy={buddy}
+            onChat={() => navigate(ROUTES.orderChat(order.id))}
+            unread={unreadCount(order)}
+            preview={order.chat?.[order.chat.length - 1]?.text}
+          />
         </div>
       )}
       {order.status !== 'dibatalkan' && <EscrowLine order={order} buddyName={buddyName} />}

@@ -164,7 +164,7 @@ export function DemoControls() {
     },
     { tag: '7', label: 'Lacak Titip', run: () => navigate(ROUTES.track(freshDemoOrder('titip', 2))) },
     { tag: '7a', label: 'Lacak Joki', run: () => navigate(ROUTES.track(freshDemoOrder('joki', 2))) },
-    { tag: '8', label: 'Pesanan Selesai', run: () => navigate(ROUTES.done(freshDemoOrder('titip', 4))) },
+    { tag: '8', label: 'Pesanan Selesai', run: () => navigate(ROUTES.done(freshDemoOrder('titip', Number.MAX_SAFE_INTEGER))) },
     { tag: '9', label: 'Disimpan', run: () => navigate(ROUTES.saved) },
     { tag: '10', label: 'Profil', run: () => navigate(ROUTES.profile) },
     {
